@@ -647,7 +647,7 @@ void ShowHelp()
     Console.WriteLine("-casesensitive          Use strict case matching");
     Console.WriteLine("-replace \"aaa\" \"bbb\" ++ replace all instances of a string with (always case sensitive)");
     Console.WriteLine("-contains               Removes all lines not matching one of the arguments");
-    Console.WriteLine("-matchall               Must match all when using -contains");
+    Console.WriteLine("-matchall               Must match all of the arguments when using -contains");
     Console.WriteLine("-trim                   Trim white space at the start and end of lines");
     Console.WriteLine("-verbose                Displays the effect of each argument during processing");
     Console.WriteLine("-help                   This page");
