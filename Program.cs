@@ -29,6 +29,8 @@ if (args[0] == "/?" || args[0].StartsWith("/h")) // extra handling of arguments 
 
 //-source file
 //-target file
+//-samefile
+//-regex
 //-inencoding
 //-outencoding
 //-rlblank - removes blank lines
