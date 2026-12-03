@@ -1,12 +1,16 @@
 ﻿using System.ComponentModel.Design;
 using System.Diagnostics;
 using System.Text;
+using System.Text.RegularExpressions;
 using static System.Net.Mime.MediaTypeNames;
 
 Encoding inEncoding = Encoding.UTF8;
 Encoding outEncoding = Encoding.UTF8;
 bool ByteOrderMark = false;
 bool verbose = false;
+bool useRegEx = false;
+string sourcefile = "";
+string? targetfile = null;
 StringComparison stringComparison = StringComparison.OrdinalIgnoreCase;
 
 if (args.Length < 1) // in case the user is starting the program by double clicking, show help text and pause for key press instead of exiting immediately
@@ -75,6 +79,10 @@ for (int i = 0; i < args.Length; i++)
     }
 }
 
+// --- test ---
+
+
+// Set the argument flags -----------------------------------------------------
 
 if (arguments.ContainsKey("-verbose"))
 {
@@ -92,8 +100,6 @@ foreach (Argument arg in arguments.Values)
     VerboseWriteLine("");
 }
 
-string sourcefile = "";
-
 // debug, show a list of all arguments
 //if (verbose)
 //{
@@ -105,6 +111,15 @@ string sourcefile = "";
 
 // Process arguments
 
+if (arguments.ContainsKey("-regex"))
+{
+    VerboseWriteLine("Regex is ON");
+    useRegEx = true;
+}
+else
+{
+    VerboseWriteLine("Regex is OFF");
+}
 
 if (arguments.ContainsKey("-casesensitive"))
 {
@@ -121,6 +136,8 @@ if (arguments.ContainsKey("-help") || arguments.ContainsKey("-?"))
     ShowHelp();
     Environment.Exit(0);
 }
+
+
 
 // source file -----------------------------------------------------
 if (arguments.ContainsKey("-source"))
@@ -146,8 +163,14 @@ else
 }
 
 // target file -----------------------------------------------------
-string? targetfile = null;
-if (arguments.ContainsKey("-target"))
+
+if (arguments.ContainsKey("-samefile"))
+{
+    VerboseWriteLine("Outputting to the same file as Source");
+    targetfile = sourcefile;
+}
+
+if (arguments.ContainsKey("-target")) // overrides -samefile for safety if both are specified
 {
     Argument target = arguments["-target"];
     if (target.Subargs.Count == 0)
@@ -281,19 +304,39 @@ if (arguments.ContainsKey("-replace"))
         string newtext = arg.Subargs[a+1];
         VerboseWriteLine($"Replace {oldtext} > {newtext}");
 
+        int linesOld = linesOut.Count;
         int linesChanged = 0;
-        for (int i = 0; i < linesOut.Count; i++)
+        
+        if (useRegEx)
         {
-            int l = linesOut[i].Length;
-            linesOut[i] = linesOut[i].Replace(oldtext, newtext);
-            if (l != linesOut[i].Length)
+            Regex regex = new Regex(oldtext);
+            for (int i = 0; i < linesOut.Count; i++)
             {
-                linesChanged++;
+                string old = linesOut[i];
+                linesOut[i] = Regex.Replace(linesOut[i], oldtext, newtext);
+                if (old != linesOut[i])
+                {
+                    linesChanged++;
+                }
+            }
+        }
+        else
+        {
+            for (int i = 0; i < linesOut.Count; i++)
+            {
+                string old = linesOut[i];
+                linesOut[i] = linesOut[i].Replace(oldtext, newtext);
+                if (old != linesOut[i])
+                {
+                    linesChanged++;
+                }
             }
         }
         VerboseWriteLine($"Replace Text changed lines {linesChanged}");
+
     }
 }
+
 
 if (arguments.ContainsKey("-rlcontains"))
 {
@@ -302,16 +345,25 @@ if (arguments.ContainsKey("-rlcontains"))
     {
         ErrorMessageAndExit("Too few arguments in -rlcontains");
     }
+    
 
     //int linesOld = linesOut.Count;
     foreach (string text in arg.Subargs)
     {
         int linesOld = linesOut.Count;
         //string text = arg.Subargs[0];
-        
-        
-        linesOut.RemoveAll(u => u.Contains(text, stringComparison));
-        VerboseWriteLine($"Removing lines containing {text}: {linesOld - linesOut.Count}");
+
+
+        if (useRegEx)
+        {
+            Regex regex = new Regex(text);
+            linesOut.RemoveAll(r => regex.IsMatch(r));
+        }
+        else
+        {
+            linesOut.RemoveAll(u => u.Contains(text, stringComparison));
+        }
+        VerboseWriteLine($"Removing lines containing '{text}': {linesOld - linesOut.Count}");
     }
 }
 
@@ -330,8 +382,19 @@ if (arguments.ContainsKey("-rlexact"))
         int linesOld = linesOut.Count;
         //string text = arg.Subargs[0];
 
-
-        linesOut.RemoveAll(u => u.Equals(text, stringComparison));
+        if (useRegEx)
+        {
+            string modifiedregex = text; //\\A{text}\\z
+            if ((modifiedregex.StartsWith("\\A") || modifiedregex.StartsWith("^")) == false) { modifiedregex = "\\A" + modifiedregex;}
+            if ((modifiedregex.EndsWith("\\Z") || modifiedregex.EndsWith("\\z") || modifiedregex.EndsWith("$")) == false) { modifiedregex = modifiedregex + "\\z"; }
+            if (text != modifiedregex) { VerboseWriteLine($"regex has been modified from '{text}' to '{modifiedregex}'"); }
+            Regex regex = new Regex($"{modifiedregex}");
+            linesOut.RemoveAll(r => regex.IsMatch(r));
+        }
+        else
+        {
+            linesOut.RemoveAll(u => u.Equals(text, stringComparison));
+        }
         VerboseWriteLine($"Removing lines matching {text}: {linesOld - linesOut.Count}");
     }
 }
@@ -380,11 +443,6 @@ if (targetfile != null)
     }
 }
 
-
-//  if (encoding == Encoding.UTF8 && Arguments.ByteOrderMark == false)
-//     File.WriteAllLines(filename, linesOut); // Don't add Byte order mark (0x EF BB BF) to the start of the file in UTF-8
-//  else
-//     File.WriteAllLines(filename, linesOut, encoding); // set custom encoding, when UTF-8 encoding is specified, byte order mark gets added automatically
 
 Encoding GetEncoding(string encodingName)
 {
@@ -486,13 +544,15 @@ void ShowHelp()
     Console.WriteLine();
     Console.WriteLine("-source FILEPATH        The file to read from");
     Console.WriteLine("-target FILEPATH        The file to write to");
+    Console.WriteLine("-samefile               Input and output to the same file (unless -target is also specified)");
+    Console.WriteLine("-regex                  Use regular expressions to parse -rlcontains, -rlexact and -replace");
     Console.WriteLine("-inencoding CODEPAGE    Read source file using UTF8/Latin1/865...");
     Console.WriteLine("-outencoding CODEPAGE   Write to target file using UTF8/Latin1/865...");
     Console.WriteLine("-rlblank                removes blank lines");
     Console.WriteLine("-rlfirst n              remove n number of lines from start of file");
     Console.WriteLine("-rllast n               remove n number of lines from end of file");
     Console.WriteLine("-rlcontains \"aaa\" +     remove lines containing string (case insensitive)");
-    Console.WriteLine("-rlexact \"aaa\" +        remove lines containing an exact match (case insensitive)");
+    Console.WriteLine("-rlexact \"aaa\" +        remove lines containing an exact match (case insensitive). If using regex, adds \\A...\\z");
     Console.WriteLine("-casesensitive          Use strict case matching");
     Console.WriteLine("-replace \"aaa\" \"bbb\" ++ replace all instances of a string with (always case sensitive)");
     Console.WriteLine("-trim                   Trim white space at the start and end of lines");
