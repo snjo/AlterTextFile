@@ -1,5 +1,6 @@
 ﻿using System.ComponentModel.Design;
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using static System.Net.Mime.MediaTypeNames;
@@ -39,6 +40,7 @@ if (args[0] == "/?" || args[0].StartsWith("/h")) // extra handling of arguments 
 //-rlcontains "aaa" - remove lines containing string (case insensitive)
 //-rlexact "aaa" - remove lines containing an exact match (case insensitive)
 //-replace "aaa" "bbb" - replace all instances of a string with
+//-contains
 //-casesensitive
 //-trim
 //-verbose
@@ -401,6 +403,46 @@ if (arguments.ContainsKey("-rlexact"))
     }
 }
 
+//if (arguments.ContainsKey("-showcontains"))
+//{
+//    Argument arg = arguments["-showcontains"];
+//    if (arg.Subargs.Count < 1)
+//    {
+//        ErrorMessageAndExit("Too few arguments in -showcontains");
+//    }
+
+//    //int linesOld = linesOut.Count;
+//    foreach (string text in arg.Subargs)
+//    {
+//        Console.WriteLine($"Showing matches for text: '{text}'");
+//        int linesCount = 1;
+//        foreach (string line in linesOut)
+//        {
+//            bool matched = false;
+//            if (useRegEx)
+//            {
+//                Regex regex = new Regex(text);
+//                if (regex.IsMatch(line))
+//                {
+//                    matched = true;
+//                }
+//            }
+//            else
+//            {
+//                if (line.Contains(text))
+//                {
+//                    matched = true;
+//                }
+//            }
+//            if (matched)
+//            {
+//                Console.WriteLine($"{linesCount}: {line}");
+//            }
+//            linesCount++;
+//        }
+//    }
+//}
+
 if (arguments.ContainsKey("-trim"))
 {
     int linesChanged = 0;
@@ -421,6 +463,53 @@ if (arguments.ContainsKey("-rlblank"))
     int linesOld = linesOut.Count;
     linesOut.RemoveAll(u => u.Trim().Length == 0);
     VerboseWriteLine($"Removed empty lines: {linesOld -linesOut.Count}");
+}
+
+bool ContainsMustMatchAll = false;
+if (arguments.ContainsKey("-matchall"))
+{
+    ContainsMustMatchAll = true;
+}
+
+if (arguments.ContainsKey("-contains"))
+{
+    Argument arg = arguments["-contains"];
+    if (arg.Subargs.Count < 1)
+    {
+        ErrorMessageAndExit("Too few arguments in -contains");
+    }
+    VerboseWriteLine($"Showing lines containing {arg.Subargs.ToArray().ToString()}");
+
+    List<string> keepLines = [];
+
+    foreach (string line in linesOut)
+    {
+        int matches = 0;
+        foreach (string text in arg.Subargs)
+        {
+            if (useRegEx)
+            {
+                Regex regex = new Regex(text);
+                if (regex.IsMatch(line))
+                {
+                    matches++;
+                }
+            }
+            else
+            {
+                if (line.Contains(text))
+                {
+                    matches++;
+                }
+            }
+        }
+        if ((ContainsMustMatchAll == false && matches > 0) || (ContainsMustMatchAll && matches == arg.Subargs.Count))
+        {
+            keepLines.Add(line);
+            VerboseWriteLine(line);
+        }
+        linesOut = keepLines;
+    }
 }
 
 // save file
@@ -547,7 +636,7 @@ void ShowHelp()
     Console.WriteLine("-source FILEPATH        The file to read from");
     Console.WriteLine("-target FILEPATH        The file to write to");
     Console.WriteLine("-samefile               Input and output to the same file (unless -target is also specified)");
-    Console.WriteLine("-regex                  Use regular expressions to parse -rlcontains, -rlexact and -replace");
+    Console.WriteLine("-regex                  Use regular expressions to parse -rlcontains, -rlexact, -replace, -contains");
     Console.WriteLine("-inencoding CODEPAGE    Read source file using UTF8/Latin1/865...");
     Console.WriteLine("-outencoding CODEPAGE   Write to target file using UTF8/Latin1/865...");
     Console.WriteLine("-rlblank                removes blank lines");
@@ -557,6 +646,8 @@ void ShowHelp()
     Console.WriteLine("-rlexact \"aaa\" +        remove lines containing an exact match (case insensitive). If using regex, adds \\A...\\z");
     Console.WriteLine("-casesensitive          Use strict case matching");
     Console.WriteLine("-replace \"aaa\" \"bbb\" ++ replace all instances of a string with (always case sensitive)");
+    Console.WriteLine("-contains               Removes all lines not matching one of the arguments");
+    Console.WriteLine("-matchall               Must match all when using -contains");
     Console.WriteLine("-trim                   Trim white space at the start and end of lines");
     Console.WriteLine("-verbose                Displays the effect of each argument during processing");
     Console.WriteLine("-help                   This page");
