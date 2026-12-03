@@ -27,6 +27,8 @@ Source code repository: https://github.com/snjo/altertextfile
 | -rllast        | number                 | remove n number of lines from end of file                            |
 | -rlcontains    | "text" +               | remove lines containing string (case insensitive)                    |
 | -rlexact       | "text" +               | remove lines containing an exact match (case insensitive)            |
+| -contains      | "text" +               | Removes all lines not matching one of the arguments                  |
+| -matchall      | "text" +               | Must match all of the arguments when using -contains                 |
 | -casesensitive |                        | Use strict case matching                                             |
 | -replace       | "oldText" "newText" ++ | replace all instances of a string with (always case sensitive)       | 
 | -trim          |                        | Trim white space at the start and end of lines                       |
