@@ -12,6 +12,7 @@ bool verbose = false;
 bool useRegEx = false;
 string sourcefile = "";
 string? targetfile = null;
+bool ignoreCase = true;
 StringComparison stringComparison = StringComparison.OrdinalIgnoreCase;
 
 if (args.Length < 1) // in case the user is starting the program by double clicking, show help text and pause for key press instead of exiting immediately
@@ -125,10 +126,15 @@ else
     VerboseWriteLine("Regex is OFF");
 }
 
+
+RegexOptions options = RegexOptions.IgnoreCase;
+
 if (arguments.ContainsKey("-casesensitive"))
 {
     VerboseWriteLine("Case sensitivity is ON");
     stringComparison = StringComparison.Ordinal;
+    options = RegexOptions.None;
+    ignoreCase = false;
 }
 else
 {
@@ -478,7 +484,10 @@ if (arguments.ContainsKey("-contains"))
     {
         ErrorMessageAndExit("Too few arguments in -contains");
     }
-    VerboseWriteLine($"Showing lines containing {arg.Subargs.ToArray().ToString()}");
+    string argtext = "";
+    foreach (string s in arg.Subargs) { argtext += $"'{s}', "; }
+    argtext = argtext[..^2];
+    VerboseWriteLine($"Showing lines containing {argtext}");
 
     List<string> keepLines = [];
 
@@ -489,7 +498,7 @@ if (arguments.ContainsKey("-contains"))
         {
             if (useRegEx)
             {
-                Regex regex = new Regex(text);
+                Regex regex = new Regex(text, options);
                 if (regex.IsMatch(line))
                 {
                     matches++;
@@ -497,7 +506,7 @@ if (arguments.ContainsKey("-contains"))
             }
             else
             {
-                if (line.Contains(text))
+                if (line.Contains(text, stringComparison))
                 {
                     matches++;
                 }
